@@ -1,7 +1,7 @@
-"""Environment self-check: `uv run python -m bot.doctor [--gmail]`.
+"""Environment self-check: `uv run python -m bot.doctor [--claude]`.
 
-Catches wrong-environment problems (Docker vs host, missing CLI, DB unreachable) in seconds.
---gmail also makes one tiny read-only Gmail call (uses a little Pro quota).
+Catches wrong-environment problems (missing CLI, DB unreachable, bad IMAP login) in seconds.
+--claude also makes one tiny `claude -p` call to verify the login/token (uses a little quota).
 """
 import asyncio
 import os
@@ -11,7 +11,7 @@ import sys
 
 from sqlalchemy import text
 
-from bot.config import CLAUDE_BIN, EMAIL_BACKEND, OWNER_TELEGRAM_ID, USER_TIMEZONE
+from bot.config import CLAUDE_BIN, OWNER_TELEGRAM_ID, USER_TIMEZONE
 from bot.database import engine, User, async_session
 
 OK, BAD, WARN = "✅", "❌", "⚠️ "
@@ -49,29 +49,41 @@ def check_claude() -> tuple[str, str]:
     return OK, f"claude CLI: {out} ({path})"
 
 
-def check_gmail() -> tuple[str, str]:
+def check_imap() -> tuple[str, str]:
+    from bot.mailcheck.errors import MailCheckError
+    from bot.mailcheck.imap import check_login
+    try:
+        return OK, check_login()
+    except MailCheckError as e:
+        return BAD, str(e)
+    except Exception as e:
+        return BAD, f"IMAP unreachable: {type(e).__name__}: {e}"
+
+
+def check_claude_login() -> tuple[str, str]:
     r = subprocess.run(
-        [CLAUDE_BIN, "-p", "Call the Gmail list_labels tool once. Reply with only the word OK.",
-         "--allowedTools", "mcp__claude_ai_Gmail__list_labels", "--max-turns", "3",
-         "--model", "haiku", "--no-session-persistence"],
+        [CLAUDE_BIN, "-p", "Reply with exactly: OK", "--tools", "", "--strict-mcp-config",
+         "--model", "haiku", "--max-turns", "2", "--no-session-persistence"],
         capture_output=True, text=True, timeout=120, cwd="/tmp",
     )
     if r.returncode == 0 and "OK" in r.stdout:
-        return OK, "Gmail connector answers (read-only)"
-    return BAD, f"Gmail connector failed: {(r.stdout + r.stderr).strip()[:200]}"
+        return OK, "claude can answer (login/token valid)"
+    return BAD, f"claude call failed (login/token?): {(r.stdout + r.stderr).strip()[:200]}"
 
 
 async def main() -> int:
     results = [
-        (OK, f"timezone {USER_TIMEZONE}, backend {EMAIL_BACKEND}"),
+        (OK, f"timezone {USER_TIMEZONE}"),
         await check_db(),
         await check_owner(),
         check_claude(),
     ]
-    if "--gmail" in sys.argv and results[-1][0] == OK:
-        results.append(check_gmail())
-    elif "--gmail" not in sys.argv:
-        results.append((WARN, "Gmail connector not tested (add --gmail)"))
+    if OWNER_TELEGRAM_ID:
+        results.append(check_imap())
+    if "--claude" in sys.argv and results[3][0] == OK:
+        results.append(check_claude_login())
+    elif "--claude" not in sys.argv:
+        results.append((WARN, "claude login not tested (add --claude)"))
     for icon, msg in results:
         print(f"{icon} {msg}")
     return 1 if any(i == BAD for i, _ in results) else 0

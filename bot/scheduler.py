@@ -61,9 +61,9 @@ def build_scheduler(bot: Bot) -> AsyncIOScheduler:
     # Daily summary
     scheduler.add_job(
         send_daily_summaries,
-        trigger="cron",
-        hour=DAILY_SUMMARY_HOUR,
-        minute=DAILY_SUMMARY_MINUTE,
+        trigger=CronTrigger(
+            hour=DAILY_SUMMARY_HOUR, minute=DAILY_SUMMARY_MINUTE, timezone=ZoneInfo(USER_TIMEZONE)
+        ),
         args=[bot],
         id="daily_summary",
         replace_existing=True,
@@ -76,7 +76,8 @@ def build_scheduler(bot: Bot) -> AsyncIOScheduler:
             trigger=CronTrigger(
                 hour=EMAIL_DAILY_HOUR, minute=EMAIL_DAILY_MINUTE, timezone=ZoneInfo(USER_TIMEZONE)
             ),
-            args=[bot, True],
+            args=[bot],
+            kwargs={"notify_empty": True, "scheduled": True},
             id="email_daily",
             replace_existing=True,
         )
@@ -86,7 +87,8 @@ def build_scheduler(bot: Bot) -> AsyncIOScheduler:
                 check_inbox,
                 trigger="interval",
                 minutes=EMAIL_POLL_MINUTES,
-                args=[bot, False],
+                args=[bot],
+                kwargs={"notify_empty": False, "scheduled": True},
                 id="email_poll",
                 replace_existing=True,
                 max_instances=1,

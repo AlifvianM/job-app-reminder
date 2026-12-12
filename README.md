@@ -50,14 +50,14 @@ Open `.env` and fill in at minimum:
 
 ```env
 TELEGRAM_BOT_TOKEN=your_bot_token_here
-DATABASE_URL=postgresql+asyncpg://hermes:hermes_pass@db:5432/hermes
+POSTGRES_PASSWORD=choose_a_password
 ```
 
-> The `DATABASE_URL` above matches the credentials already set in `docker-compose.yml`. Only change it if you customise the Postgres service.
+> Inside Docker the compose file builds `DATABASE_URL` itself from `POSTGRES_PASSWORD`; use letters and digits only in the password. For running on your computer set `DATABASE_URL=postgresql+asyncpg://hermes:<password>@localhost:5433/hermes`.
 
 ```bash
-# 3. Build and start everything (the bot service is behind the "container" profile)
-docker-compose --profile container up --build
+# 3. Build and start everything
+docker-compose up --build
 ```
 
 Both the `db` (PostgreSQL) and `bot` containers start. The bot initialises the database schema automatically on first run.
@@ -65,7 +65,7 @@ Both the `db` (PostgreSQL) and `bot` containers start. The bot initialises the d
 To run in the background:
 
 ```bash
-docker-compose --profile container up --build -d
+docker-compose up --build -d
 ```
 
 To stop:
@@ -112,8 +112,8 @@ The bot calls `init_db()` on startup, which creates all tables via SQLAlchemy's 
 
 ```bash
 uv run pytest -q                      # tests (temporary SQLite DB; no Claude quota used)
-uv run python -m bot.doctor           # checks DB, owner, claude CLI
-uv run python -m bot.doctor --gmail   # also tests the Gmail connector (uses a little quota)
+uv run python -m bot.doctor           # checks DB, owner, claude CLI, IMAP login
+uv run python -m bot.doctor --claude  # also tests the Claude login (uses a little quota)
 ```
 
 ---
@@ -129,34 +129,42 @@ All variables are loaded from `.env` (see `.env.example`).
 | `FOLLOWUP_REMINDER_DAYS` | No | `7` | Days after applying before a follow-up reminder is sent |
 | `INTERVIEW_PREP_HOURS` | No | `24` | Hours before an interview to send the prep reminder |
 | `DEADLINE_ALERT_DAYS` | No | `2` | Days before a deadline to send the deadline alert |
-| `DAILY_SUMMARY_HOUR` | No | `9` | Hour (UTC, 24h) at which the daily summary is sent |
+| `DAILY_SUMMARY_HOUR` | No | `9` | Hour (24h, in `USER_TIMEZONE`) at which the daily summary is sent |
 | `DAILY_SUMMARY_MINUTE` | No | `0` | Minute at which the daily summary is sent |
 
 ---
 
 ## Email monitoring (optional)
 
-Hermes can watch your Gmail for replies to your applications (interview invites, assessments, offers, rejections, info requests, recruiter outreach) and notify you on Telegram. It uses a headless Claude Code session (`claude -p`) with your Claude Pro login, so no API key is needed.
+Hermes reads your Gmail over **IMAP** (read-only, nothing is marked read) and asks a headless, **tool-less** `claude -p` session to pick out replies to your applications: interview invites, assessments, offers, rejections, info requests, recruiter outreach. Claude only sees the email text you send it and returns JSON, so a malicious email cannot make it act. It runs on your Claude subscription login, no API key.
 
-Requirements:
-- The [Claude Code CLI](https://claude.com/claude-code) installed and logged in on the machine running the bot, with the **Gmail connector** enabled on your claude.ai account (Settings → Connectors). To use Claude in Chrome instead, set `EMAIL_BACKEND=chrome` (Chrome must be open and signed in to Gmail; untested).
-- Run the bot **on the host** (`docker-compose up -d db`, then `uv run python -m bot.main`), not in the Docker container: the container has no `claude` CLI, and checks fail with "CLI not found".
-- In `.env`, set `OWNER_TELEGRAM_ID` to your numeric Telegram ID (ask @userinfobot) and send `/start` to the bot once.
+Setup:
+1. **Gmail:** turn on 2-step verification, enable IMAP (Gmail settings → Forwarding and POP/IMAP), then create an **App Password** at <https://myaccount.google.com/apppasswords>.
+2. **Claude login:** on your own computer run `claude setup-token` and copy the token. Locally, being logged in to `claude` is enough.
+3. **Variables:** set `OWNER_TELEGRAM_ID` (your numeric ID, ask @userinfobot; send `/start` to the bot once), `IMAP_USER`, `IMAP_PASSWORD`, and on a server `CLAUDE_CODE_OAUTH_TOKEN`.
+4. Check it: `uv run python -m bot.doctor --claude` (locally) or in the container terminal.
 
 | Variable | Default | Description |
 |---|---|---|
 | `OWNER_TELEGRAM_ID` | — | Enables the feature; only this user can use it |
-| `USER_TIMEZONE` | `Asia/Bangkok` | Timezone for the daily check (GMT+7) |
+| `IMAP_USER` / `IMAP_PASSWORD` | — | Gmail address and App Password |
+| `IMAP_HOST` | `imap.gmail.com` | IMAP server |
+| `CLAUDE_CODE_OAUTH_TOKEN` | — | Token from `claude setup-token` (servers/containers) |
+| `USER_TIMEZONE` | `Asia/Bangkok` | Timezone (GMT+7) for the daily email check and daily summary |
 | `EMAIL_DAILY_HOUR` / `EMAIL_DAILY_MINUTE` | `10` / `0` | Daily check time in `USER_TIMEZONE` |
 | `EMAIL_POLL_MINUTES` | `60` | Background check interval (`0` = off) |
-| `EMAIL_BACKEND` | `gmail` | `gmail` (connector) or `chrome` |
-| `EMAIL_CHECK_MODEL` | `haiku` | Model used for the check |
+| `EMAIL_CHECK_MODEL` | `haiku` | Model used to classify mail |
+| `EMAIL_MAX_MESSAGES` / `EMAIL_BATCH_SIZE` | `150` / `25` | Newest N mails per check, classified N per `claude` call |
 | `EMAIL_NOTIFY_ACKNOWLEDGEMENTS` | `false` | Also notify "we received your application" mails |
 
 Trigger a check any time:
 - `/news` — mail since the last check
 - `/news 30` or `/news 2 weeks` — look back that far (max 90 days); already-reported mail is shown again
-- plain text such as "any replies from companies in the past 1 month?" works the same way Each notification has a button to update the application's status. Each check uses your Claude Pro quota.
+- plain text such as "any replies from companies in the past 1 month?" works the same way
+
+Each notification has a button to update the application's status. Promotions-category mail is skipped.
+
+**Error alerts:** failures (wrong App Password, expired Claude token, IMAP unreachable, ...) are sent to you on Telegram with a hint. Scheduled failures repeat at most every 6 hours, and you get a "working again" message on recovery. Unhandled errors in any command are also sent to you.
 
 ---
 
@@ -172,7 +180,7 @@ Trigger a check any time:
 | `/delete <id>` | Permanently delete an application and its reminders |
 | `/reminders` | Show all pending (unsent) reminders |
 | `/summary` | Trigger the daily summary on demand |
-| `/news [days]` | Check your inbox now for replies to applications, optionally looking back N days (owner only, see Email monitoring) |
+| `/news [days]` | Check your inbox now for replies to applications, optionally looking back N days (owner only) |
 
 ### `/add` conversation flow
 
@@ -210,7 +218,7 @@ Existing unsent reminders for an application are cleared and rescheduled wheneve
 
 ### 2. Daily summary (cron)
 
-Fires every day at `DAILY_SUMMARY_HOUR:DAILY_SUMMARY_MINUTE` UTC. Sends every registered user:
+Fires every day at `DAILY_SUMMARY_HOUR:DAILY_SUMMARY_MINUTE` in `USER_TIMEZONE` (default Asia/Bangkok, GMT+7). Sends every registered user:
 
 - Total application count
 - Breakdown by status
@@ -285,8 +293,9 @@ hermes/
 ├── migrations/
 │   └── versions/            # Alembic migration scripts (if used for schema changes)
 ├── .env.example             # Template for required environment variables
-├── docker-compose.yml       # Defines `db` (Postgres) and `bot` services
-├── Dockerfile               # Builds the bot image from python:3.12-slim, installs deps with uv
+├── docker-compose.yml       # Defines `db` (Postgres) and `bot` services (production-safe: no published ports)
+├── docker-compose.override.yml  # Local dev only: publishes Postgres on 127.0.0.1:5433
+├── Dockerfile               # Builds the bot image: python:3.12-slim + Claude Code CLI + deps via uv, non-root
 ├── pyproject.toml           # Project metadata and dependencies (managed by uv)
 ├── uv.lock                  # Locked dependency versions
 └── setup.sh                 # Local dev bootstrap script
@@ -307,3 +316,15 @@ hermes/
 
 **Reminders not arriving**
 - Check that `scheduled_at` is stored without timezone info (naive UTC). The scheduler compares against `datetime.now(timezone.utc).replace(tzinfo=None)`.
+
+---
+
+## Deploying (Dokploy)
+
+1. Create a **Compose** service from this repo (compose path `docker-compose.yml`). Do not use the override file on the server.
+2. In the **Environment** tab set: `TELEGRAM_BOT_TOKEN`, `POSTGRES_PASSWORD` (letters/digits), `USER_TIMEZONE=Asia/Bangkok`. For email monitoring also `OWNER_TELEGRAM_ID`, `IMAP_USER`, `IMAP_PASSWORD`, `CLAUDE_CODE_OAUTH_TOKEN`. Leave `OWNER_TELEGRAM_ID` unset until the rest is verified.
+3. Stop any other copy of the bot (same token) before deploying: two pollers cause Telegram `Conflict` errors.
+4. Deploy, check the logs for "Bot polling started", send `/start`.
+5. Open the `bot` container terminal and run `python -m bot.doctor --claude`; then set `OWNER_TELEGRAM_ID`, redeploy, and send `/news 7`.
+6. Back up the `pgdata` volume (e.g. a scheduled `pg_dump`). Existing local data can be moved with `pg_dump`/`psql`.
+7. The Claude token can expire or be revoked; you will get a Telegram alert with the fix (`claude setup-token`, update the variable, redeploy).

@@ -33,10 +33,27 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+ALERT_REPEAT = timedelta(hours=6)
+# Last alert sent for a failing *scheduled* check: stops an hourly job from spamming the same error.
+_last_alert: dict = {"text": None, "at": None}
+
+
+def _should_alert(text: str, scheduled: bool) -> bool:
+    if not scheduled:
+        return True  # the user asked (/news): always answer
+    same = _last_alert["text"] == text and _last_alert["at"] and _utcnow() - _last_alert["at"] < ALERT_REPEAT
+    if same:
+        return False
+    _last_alert.update(text=text, at=_utcnow())
+    return True
+
+
 async def check_inbox(
-    bot: Bot, notify_empty: bool = False, lookback_days: Optional[int] = None
+    bot: Bot, notify_empty: bool = False, lookback_days: Optional[int] = None,
+    scheduled: bool = False,
 ) -> Optional[int]:
     """lookback_days: explicit history query (re-reports already-seen mail, leaves the watermark alone).
+    scheduled: called by the scheduler; repeated identical failures are alerted at most every 6h.
     Returns the number of new emails reported, or None if the check was skipped/failed."""
     if not OWNER_TELEGRAM_ID:
         return None
@@ -68,8 +85,14 @@ async def check_inbox(
             emails = await run_claude(app_lines, since)
         except Exception as e:  # MailCheckError or anything unexpected: never fail silently
             logger.exception("Mail check failed")
-            await bot.send_message(user.chat_id, f"⚠️ Email check failed: {str(e)[:300]}")
+            text = f"⚠️ Email check failed: {str(e)[:400]}"
+            if _should_alert(text, scheduled):
+                await bot.send_message(user.chat_id, text)
             return None
+
+        if scheduled and _last_alert["text"]:
+            _last_alert.update(text=None, at=None)
+            await bot.send_message(user.chat_id, "✅ Email checks are working again.")
 
         app_ids = {a.id for a in apps}
         new = []

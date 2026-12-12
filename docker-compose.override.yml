@@ -1,0 +1,7 @@
+# Local development only (docker compose loads this file automatically).
+# Publishes Postgres on 127.0.0.1:5433 so `uv run python -m bot.main` can reach it.
+# Do not use this file on the server: deploy with `-f docker-compose.yml` only.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"

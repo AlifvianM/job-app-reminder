@@ -9,6 +9,14 @@ from bot.mailcheck import service
 from bot.mailcheck.runner import MailCheckError
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def reset_alert_state():
+    service._last_alert.update(text=None, at=None)
+
+
 def email(mid="m1", category="interview_invite", app_id=None, **kw):
     return {"message_id": mid, "sender": "hr@acme.com", "subject": "Hello",
             "category": category, "summary": "summary", "matched_application_id": app_id, **kw}
@@ -104,3 +112,19 @@ async def test_unexpected_exception_is_also_reported(db, owner, bot, monkeypatch
     monkeypatch.setattr(service, "run_claude", boom)
     await service.check_inbox(bot)
     assert "Email check failed" in bot.send_message.await_args.args[1]
+
+
+async def test_scheduled_failures_are_throttled_and_recovery_is_announced(db, owner, bot, monkeypatch):
+    async def boom(apps, since):
+        raise MailCheckError("IMAP login failed")
+    monkeypatch.setattr(service, "run_claude", boom)
+
+    await service.check_inbox(bot, scheduled=True)
+    await service.check_inbox(bot, scheduled=True)           # same error within 6h: silent
+    assert bot.send_message.await_count == 1
+    await service.check_inbox(bot, scheduled=False)           # /news always answers
+    assert bot.send_message.await_count == 2
+
+    fake_runner(monkeypatch, [])
+    await service.check_inbox(bot, scheduled=True)
+    assert "working again" in bot.send_message.await_args.args[1]

@@ -11,19 +11,19 @@ Hermes: a Telegram bot for tracking job applications and sending reminders. Pyth
 ```bash
 # Everything in Docker (db + bot)
 cp .env.example .env            # then set TELEGRAM_BOT_TOKEN and DATABASE_URL
-docker-compose --profile container up --build   # bot service is opt-in (profile); no email monitoring here
+docker-compose up --build       # needs POSTGRES_PASSWORD; no published ports (see override file)
 
 # Local dev: bot on host, only Postgres in Docker
 ./setup.sh                      # copies .env.example, runs `uv sync` (creates .venv)
-docker-compose up -d db
+docker-compose up -d db        # docker-compose.override.yml publishes it on 127.0.0.1:5433
 uv run python -m bot.main       # must be run as a module from repo root
 ```
 
 Dependencies are managed with **uv**: they live in `pyproject.toml` with versions pinned in `uv.lock` (there is no `requirements.txt`). Use `uv add <pkg>` / `uv remove <pkg>` and commit both files; the Dockerfile installs with `uv sync --frozen --no-dev`, so the lockfile must be up to date or the image build fails. The project is an app, not a package (`package = false`), and Python 3.12 is pinned via `.python-version`.
 
-- `DATABASE_URL` must use the async driver: `postgresql+asyncpg://...`. Use `localhost:5433` when running on the host (compose publishes Postgres on host port 5433, not 5432, to avoid clashing with a native Postgres); docker-compose overrides the bot container's `DATABASE_URL` to host `db`, so `.env` should keep the localhost form. Compose credentials: `hermes` / `hermes_pass` / db `hermes`.
+- `DATABASE_URL` must use the async driver: `postgresql+asyncpg://...`. Use `localhost:5433` when running on the host (compose publishes Postgres on host port 5433, not 5432, to avoid clashing with a native Postgres); docker-compose overrides the bot container's `DATABASE_URL` to host `db`, so `.env` should keep the localhost form. The compose password comes from `POSTGRES_PASSWORD` (letters/digits only: it is interpolated into the container's `DATABASE_URL`); it only applies when the volume is first created.
 - Tests: `uv run pytest -q` (single test: `uv run pytest tests/test_mailcheck_service.py::test_lookback_reshows_seen_mail_and_keeps_watermark`). They use a temporary SQLite file via the `db` fixture in `tests/conftest.py`, which repoints every module's `async_session`; if you add a module that imports `async_session`, add it to that fixture's module list. `run_claude` is always faked in tests, so no Claude quota is used.
-- Environment self-check: `uv run python -m bot.doctor [--gmail]` verifies DB, owner registration, the `claude` CLI, and (with `--gmail`, uses a little quota) the Gmail connector. Run it first when something "does nothing".
+- Environment self-check: `uv run python -m bot.doctor [--claude]` verifies DB, owner registration, the `claude` CLI, IMAP login, and (with `--claude`, uses a little quota) the Claude login/token. Run it first when something "does nothing".
 - There is no linter or formatter configured. `config.py` reads required env vars at import time, so importing any `bot.*` module without `TELEGRAM_BOT_TOKEN` and `DATABASE_URL` set raises `KeyError`.
 
 ## Architecture
@@ -44,12 +44,14 @@ Entry point `bot/main.py` builds the PTB `Application`, registers handlers, and 
 
 Optional, owner-only feature that reports replies to job applications via Telegram. Enabled only when `OWNER_TELEGRAM_ID` is set; that user must have sent `/start`.
 
-- **How it reads mail:** `runner.run_claude` spawns a headless `claude -p` (uses the Pro login of the machine, not an API key) with `--json-schema`, from a temp cwd so this repo's CLAUDE.md isn't loaded. Backend `EMAIL_BACKEND=gmail` uses the claude.ai Gmail connector, restricted via `--allowedTools` to read-only tools (`search_threads`/`get_thread`/`get_message`); email content is untrusted, so never widen this list. `chrome` uses Claude in Chrome (`--chrome`); it is implemented but untested.
-- **Must run on the host, not in Docker** (the `bot` compose service is behind the `container` profile for this reason; `post_init` warns if email is enabled inside a container, and a missing CLI is reported to Telegram as `MailCheckError`): the container has no `claude` CLI/login/Chrome. Use `docker-compose up -d db` + `uv run python -m bot.main`. Needs `claude` on PATH (or `CLAUDE_BIN`) and logged in.
-- **Flow:** `service.check_inbox` loads the owner's applications, passes them in the prompt, dedupes results against `processed_emails` (Gmail message id), advances the `email_check_state` watermark only on success, then sends one plain-text Telegram message per email (no `parse_mode`, so email text can't inject markup). Matched emails with interview/assessment/offer/rejection get a button that sets the status and reschedules reminders (`emailstatus:<app_id>:<status>` callback). Acknowledgements are suppressed unless `EMAIL_NOTIFY_ACKNOWLEDGEMENTS=true`.
-- **Triggers:** cron `email_daily` at `EMAIL_DAILY_HOUR:MINUTE` in `USER_TIMEZONE` (default Asia/Bangkok, GMT+7; always replies, even "no new replies"), interval `email_poll` every `EMAIL_POLL_MINUTES` (default 60, 0 disables; silent when empty), and `/news [N|"2 weeks"]` or any owner text matching email/inbox/news/reply/response. A lookback (`lookback_days`, parsed by `parse_lookback`, max 90) is a history query: it re-reports already-seen mail and neither records `processed_emails` nor moves the watermark. The text handler is registered after the ConversationHandlers in the same group so it cannot hijack `/add` answers; keep that order. `check_inbox` is serialized by a lock.
-- **Cost:** each check is one `claude -p` run against your Pro quota, so keep the poll interval modest.
-- The existing daily summary cron still runs in UTC (`DAILY_SUMMARY_HOUR`); only the email jobs use `USER_TIMEZONE`.
+- **Two stages:** `imap.py` reads Gmail over IMAP (`X-GM-RAW` search `after:<epoch> -from:me -category:promotions`, `BODY.PEEK` so nothing is marked read, newest `EMAIL_MAX_MESSAGES`, bodies cut to 2000 chars; Gmail needs an App Password). `runner.run_claude` then sends the mail in batches to a **tool-less** headless `claude -p` (`--tools ""`, `--strict-mcp-config`, prompt on stdin, `--json-schema`) from a temp cwd. Claude gets the text and returns JSON only; sender/subject/message id always come from the IMAP headers, never from the model, and invented ids are dropped. Keep Claude tool-less: emails are untrusted input.
+- **Auth:** locally `claude` uses your logged-in session; in containers set `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`). The Dockerfile installs the pinned `@anthropic-ai/claude-code` and runs as a non-root user. Auth failures are recognised by keyword in `_explain_claude_failure` and produce a "run claude setup-token" hint.
+- **Dedup key** is the SHA-1 of the `Message-ID` header, stored in `processed_emails.gmail_message_id` (String(64): never store raw Message-IDs).
+- **Flow:** `service.check_inbox` loads the owner's applications into the prompt, dedupes against `processed_emails`, advances the `email_check_state` watermark only on success, then sends one plain-text Telegram message per email (no `parse_mode`, so email text can't inject markup). Matched interview/assessment/offer/rejection mails get a button (`emailstatus:<app_id>:<status>`) that sets the status and reschedules reminders. Acknowledgements are suppressed unless `EMAIL_NOTIFY_ACKNOWLEDGEMENTS=true`.
+- **Error alerts:** any failure in `check_inbox` is sent to the owner. Scheduled runs (`scheduled=True`) repeat the same error at most every 6h (`_last_alert`) and announce recovery; `/news` always answers. `main.on_error` forwards unhandled handler exceptions to the owner.
+- **Triggers:** cron `email_daily` at `EMAIL_DAILY_HOUR:MINUTE` in `USER_TIMEZONE` (always replies, even "no new replies"), interval `email_poll` every `EMAIL_POLL_MINUTES` (default 60, 0 disables; silent when empty), and `/news [N|"2 weeks"]` or any owner text matching email/inbox/news/reply/response. A lookback (`lookback_days`, parsed by `parse_lookback`, max 90) is a history query: it re-reports already-seen mail and neither records `processed_emails` nor moves the watermark. The text handler is registered after the ConversationHandlers in the same group so it cannot hijack `/add` answers; keep that order. `check_inbox` is serialized by a lock.
+- **Timezone:** `USER_TIMEZONE` (default Asia/Bangkok) drives the email crons and the daily summary cron; compose also sets `TZ`. Reminder `scheduled_at` values remain naive UTC.
+- **Cost:** each check is a few `claude -p` calls against the subscription quota, so keep the poll interval modest.
 
 ## Gotchas
 

@@ -21,6 +21,18 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+async def on_error(update, context) -> None:
+    """Last resort for exceptions inside handlers: log and tell the owner."""
+    logger.error("Unhandled exception", exc_info=context.error)
+    if OWNER_TELEGRAM_ID:
+        try:
+            await context.bot.send_message(
+                OWNER_TELEGRAM_ID, f"⚠️ Hermes error: {type(context.error).__name__}: {str(context.error)[:300]}"
+            )
+        except Exception:
+            logger.exception("Could not deliver error alert")
+
+
 async def post_init(application) -> None:
     await init_db()
     if OWNER_TELEGRAM_ID and os.path.exists("/.dockerenv") and not shutil.which(CLAUDE_BIN):
@@ -62,6 +74,8 @@ def main() -> None:
     app.add_handler(email_command)
     app.add_handler(email_text)
     app.add_handler(email_callback)
+
+    app.add_error_handler(on_error)
 
     logger.info("Bot polling started.")
     app.run_polling()
