@@ -1,0 +1,106 @@
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from bot.database import (
+    AppStatus, EmailCheckState, JobApplication, ProcessedEmail,
+)
+from bot.mailcheck import service
+from bot.mailcheck.runner import MailCheckError
+
+
+def email(mid="m1", category="interview_invite", app_id=None, **kw):
+    return {"message_id": mid, "sender": "hr@acme.com", "subject": "Hello",
+            "category": category, "summary": "summary", "matched_application_id": app_id, **kw}
+
+
+async def add_app(db, user):
+    async with db() as s:
+        a = JobApplication(user_id=user.id, company="Acme", position="Dev",
+                           applied_date=datetime.now(timezone.utc).replace(tzinfo=None).date(), status=AppStatus.APPLIED)
+        s.add(a)
+        await s.commit()
+        return a.id
+
+
+def fake_runner(monkeypatch, emails):
+    calls = []
+
+    async def run(apps, since):
+        calls.append((apps, since))
+        return list(emails)
+    monkeypatch.setattr(service, "run_claude", run)
+    return calls
+
+
+async def test_notifies_once_and_dedupes(db, owner, bot, monkeypatch):
+    app_id = await add_app(db, owner)
+    fake_runner(monkeypatch, [email(app_id=app_id)])
+
+    assert await service.check_inbox(bot) == 1
+    assert bot.send_message.await_count == 1
+    kwargs = bot.send_message.await_args.kwargs
+    assert kwargs["reply_markup"] is not None          # status button for matched interview invite
+
+    bot.send_message.reset_mock()
+    assert await service.check_inbox(bot) == 0         # same message id again -> skipped
+    bot.send_message.assert_not_awaited()
+
+
+async def test_unknown_application_id_is_dropped_and_no_button(db, owner, bot, monkeypatch):
+    fake_runner(monkeypatch, [email(app_id=12345)])
+    await service.check_inbox(bot)
+    assert bot.send_message.await_args.kwargs["reply_markup"] is None
+    async with db() as s:
+        row = (await s.execute(select(ProcessedEmail))).scalar_one()
+        assert row.application_id is None
+
+
+async def test_acknowledgements_hidden_by_default(db, owner, bot, monkeypatch):
+    monkeypatch.setattr(service, "EMAIL_NOTIFY_ACKNOWLEDGEMENTS", False)
+    fake_runner(monkeypatch, [email(category="acknowledgement")])
+    assert await service.check_inbox(bot) == 0
+    bot.send_message.assert_not_awaited()
+    async with db() as s:  # still recorded so it never resurfaces
+        assert (await s.execute(select(ProcessedEmail))).scalar_one()
+
+
+async def test_empty_result_message_only_when_requested(db, owner, bot, monkeypatch):
+    fake_runner(monkeypatch, [])
+    await service.check_inbox(bot, notify_empty=False)
+    bot.send_message.assert_not_awaited()
+    await service.check_inbox(bot, notify_empty=True)
+    assert "No replies" in bot.send_message.await_args.args[1]
+
+
+async def test_lookback_reshows_seen_mail_and_keeps_watermark(db, owner, bot, monkeypatch):
+    calls = fake_runner(monkeypatch, [email()])
+    await service.check_inbox(bot)
+    async with db() as s:
+        before = (await s.get(EmailCheckState, owner.id)).last_checked_at
+
+    bot.send_message.reset_mock()
+    assert await service.check_inbox(bot, lookback_days=30) == 1   # shown again
+    since = calls[-1][1]
+    assert datetime.now(timezone.utc).replace(tzinfo=None) - since > timedelta(days=29)
+    async with db() as s:
+        assert (await s.get(EmailCheckState, owner.id)).last_checked_at == before
+        assert len((await s.execute(select(ProcessedEmail))).scalars().all()) == 1
+
+
+async def test_failure_is_reported_and_watermark_not_advanced(db, owner, bot, monkeypatch):
+    async def boom(apps, since):
+        raise MailCheckError("nope")
+    monkeypatch.setattr(service, "run_claude", boom)
+    assert await service.check_inbox(bot) is None
+    assert "Email check failed" in bot.send_message.await_args.args[1]
+    async with db() as s:
+        assert await s.get(EmailCheckState, owner.id) is None
+
+
+async def test_unexpected_exception_is_also_reported(db, owner, bot, monkeypatch):
+    async def boom(apps, since):
+        raise FileNotFoundError("claude")
+    monkeypatch.setattr(service, "run_claude", boom)
+    await service.check_inbox(bot)
+    assert "Email check failed" in bot.send_message.await_args.args[1]

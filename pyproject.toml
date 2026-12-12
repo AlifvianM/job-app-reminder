@@ -1,0 +1,32 @@
+[project]
+name = "hermes"
+version = "0.1.0"
+description = "Telegram bot that tracks job applications and sends reminders"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "python-telegram-bot==21.6",
+    "sqlalchemy==2.0.36",
+    "asyncpg==0.30.0",
+    "alembic==1.14.0",
+    "apscheduler==3.10.4",
+    "python-dotenv==1.0.1",
+    "psycopg2-binary==2.9.10",
+    "greenlet>=3.5.6",
+]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.22.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]

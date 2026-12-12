@@ -1,0 +1,33 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine3.24
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hermes
+      POSTGRES_PASSWORD: hermes_pass
+      POSTGRES_DB: hermes
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # Container bot has no `claude` CLI, so email monitoring cannot work here.
+  # Opt in with `docker-compose --profile container up`; the default workflow is
+  # `docker-compose up -d db` + `uv run python -m bot.main` on the host.
+  bot:
+    profiles: ["container"]
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # .env points at localhost for host runs; inside Docker the DB host is the service name.
+      DATABASE_URL: postgresql+asyncpg://hermes:hermes_pass@db:5432/hermes
+    depends_on:
+      db:
+        condition: service_started
+    command: python -m bot.main
+
+volumes:
+  pgdata:
