@@ -26,8 +26,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://hermes:${POSTGRES_PASSWORD}@db:5432/hermes
       TZ: ${USER_TIMEZONE:-Asia/Bangkok}
       USER_TIMEZONE: ${USER_TIMEZONE:-Asia/Bangkok}
-      # Needed for email monitoring (set in the Dokploy Environment tab):
-      # CLAUDE_CODE_OAUTH_TOKEN, OWNER_TELEGRAM_ID, IMAP_USER, IMAP_PASSWORD
+      # Email monitoring (set in the Dokploy Environment tab): OWNER_TELEGRAM_ID, IMAP_USER,
+      # IMAP_PASSWORD, OPENAI_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN with LLM_PROVIDER=claude)
     depends_on:
       db:
         condition: service_healthy

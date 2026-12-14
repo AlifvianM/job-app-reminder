@@ -128,3 +128,45 @@ async def test_scheduled_failures_are_throttled_and_recovery_is_announced(db, ow
     fake_runner(monkeypatch, [])
     await service.check_inbox(bot, scheduled=True)
     assert "working again" in bot.send_message.await_args.args[1]
+
+
+LINKED = [["https://www.linkedin.com/jobs/view/4123456789/", "Senior AI Engineer"],
+          ["https://evil.example/x", "Click"]]
+
+
+def buttons(call):
+    markup = call.kwargs.get("reply_markup")
+    return [b for row in (markup.inline_keyboard if markup else []) for b in row]
+
+
+async def test_job_alert_digest_has_open_buttons_for_allowed_links_only(db, owner, bot, monkeypatch):
+    fake_runner(monkeypatch, [email(category="job_alert", links=LINKED, position="Senior AI Engineer", company="EY")])
+    await service.check_inbox(bot)
+    btns = buttons(bot.send_message.await_args)
+    assert [b.url for b in btns] == ["https://www.linkedin.com/jobs/view/4123456789/"]
+    assert "Senior AI Engineer" in btns[0].text
+
+
+async def test_other_reply_gets_open_button_but_rejection_does_not(db, owner, bot, monkeypatch):
+    fake_runner(monkeypatch, [email("a", category="other_reply", links=LINKED),
+                              email("b", category="rejection", links=LINKED)])
+    await service.check_inbox(bot)
+    calls = bot.send_message.await_args_list
+    assert [b.url for b in buttons(calls[0])] == ["https://www.linkedin.com/jobs/view/4123456789/"]
+    assert buttons(calls[1]) == []
+
+
+GMAIL = "https://mail.google.com/mail/?authuser=me%40gmail.com#search/rfc822msgid%3Aabc"
+
+
+async def test_every_notification_gets_an_open_in_gmail_button(db, owner, bot, monkeypatch):
+    fake_runner(monkeypatch, [email("a", category="rejection", gmail_url=GMAIL, links=[])])
+    await service.check_inbox(bot)
+    assert [b.url for b in buttons(bot.send_message.await_args)] == [GMAIL]
+
+
+async def test_digest_has_job_buttons_plus_gmail_button(db, owner, bot, monkeypatch):
+    fake_runner(monkeypatch, [email(category="job_alert", links=LINKED, gmail_url=GMAIL, position="Senior AI Engineer")])
+    await service.check_inbox(bot)
+    urls = [b.url for b in buttons(bot.send_message.await_args)]
+    assert urls == ["https://www.linkedin.com/jobs/view/4123456789/", GMAIL]

@@ -4,6 +4,9 @@ import os
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ["OWNER_TELEGRAM_ID"] = "111"
+# Deterministic regardless of the developer's .env (load_dotenv never overrides existing vars).
+os.environ["LLM_PROVIDER"] = "claude"
+os.environ["OPENAI_API_KEY"] = ""
 
 from unittest.mock import AsyncMock, MagicMock  # noqa: E402
 

@@ -8,11 +8,13 @@ from sqlalchemy import select
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.config import (
-    EMAIL_INITIAL_LOOKBACK_DAYS, EMAIL_NOTIFY_ACKNOWLEDGEMENTS, OWNER_TELEGRAM_ID,
+    EMAIL_INITIAL_LOOKBACK_DAYS, EMAIL_LINK_HOSTS, EMAIL_NOTIFY_ACKNOWLEDGEMENTS,
+    EMAIL_NOTIFY_JOB_ALERTS, OWNER_TELEGRAM_ID,
 )
 from bot.database import (
     AppStatus, EmailCheckState, JobApplication, ProcessedEmail, User, async_session,
 )
+from bot.mailcheck.imap import job_links
 from bot.mailcheck.runner import MailCheckError, run_claude
 
 logger = logging.getLogger(__name__)
@@ -21,8 +23,21 @@ _lock = asyncio.Lock()  # one check at a time (scheduler vs /news)
 
 CATEGORY_EMOJI = {
     "interview_invite": "🗣️", "assessment": "📝", "offer": "🎉", "rejection": "❌",
-    "info_request": "❓", "recruiter_outreach": "👋", "acknowledgement": "📬", "other_reply": "✉️",
+    "info_request": "❓", "recruiter_outreach": "👋", "acknowledgement": "📬", "status_update": "👀", "job_alert": "📰", "other_reply": "✉️",
 }
+LINK_CATEGORIES = {"job_alert", "recruiter_outreach", "status_update", "other_reply"}
+MAX_ALERT_BUTTONS = 8
+
+
+def _button_label(prefix: str, label: str, fallback: str) -> str:
+    return f"{prefix} {label or fallback}"[:60]  # Telegram truncates long labels anyway
+
+
+def _links(e: dict) -> list:
+    """Job links from the email itself (host allowlist; the model never supplies URLs)."""
+    return job_links([tuple(l) for l in e.get("links", [])], EMAIL_LINK_HOSTS)
+
+
 SUGGESTED_STATUS = {
     "interview_invite": AppStatus.INTERVIEW, "assessment": AppStatus.INTERVIEW,
     "offer": AppStatus.OFFER, "rejection": AppStatus.REJECTED,
@@ -124,13 +139,31 @@ async def check_inbox(
                 session.add(EmailCheckState(user_id=user.id, last_checked_at=started))
             await session.commit()
 
+        alerts = [e for e in new if e["category"] == "job_alert"]
         shown = [
             e for e in new
-            if e["category"] != "acknowledgement" or EMAIL_NOTIFY_ACKNOWLEDGEMENTS
+            if e["category"] != "job_alert"
+            and (e["category"] != "acknowledgement" or EMAIL_NOTIFY_ACKNOWLEDGEMENTS)
         ]
         by_id = {a.id: a for a in apps}
         for e in shown:
             await _notify(bot, user.chat_id, e, by_id.get(e["matched_application_id"]))
+        if alerts and EMAIL_NOTIFY_JOB_ALERTS:  # one digest instead of a message per recommendation
+            lines = [f"📰 {len(alerts)} job recommendation(s)", ""]
+            rows = []
+            for e in alerts:
+                name = e.get("position") or e["subject"]
+                lines.append(f"• {name} @ {e.get('company') or '?'}")
+                for url, label in _links(e)[:3]:
+                    if len(rows) < MAX_ALERT_BUTTONS:
+                        rows.append([InlineKeyboardButton(_button_label("🔗", label, name), url=url)])
+                if e.get("gmail_url") and len(rows) < MAX_ALERT_BUTTONS:
+                    rows.append([InlineKeyboardButton(_button_label("📧", name, "Open in Gmail"), url=e["gmail_url"])])
+            await bot.send_message(
+                user.chat_id, "\n".join(lines)[:4000],
+                reply_markup=InlineKeyboardMarkup(rows) if rows else None,
+            )
+            shown = shown + alerts
         if not shown and notify_empty:
             await bot.send_message(user.chat_id, "📭 No replies to your applications found" + (f" in the past {lookback_days} days." if history else " since the last check."))
         return len(shown)
@@ -148,13 +181,19 @@ async def _notify(bot: Bot, chat_id: int, e: dict, app: Optional[JobApplication]
     if e.get("action_needed"):
         lines.append(f"➡️ {e['action_needed']}")
 
-    markup = None
+    rows = []
     status = SUGGESTED_STATUS.get(e["category"])
     if app and status and app.status != status:
-        markup = InlineKeyboardMarkup([[
+        rows.append([
             InlineKeyboardButton(f"Mark #{app.id} as {status.value}", callback_data=f"emailstatus:{app.id}:{status.value}"),
             InlineKeyboardButton("Dismiss", callback_data="emailstatus:dismiss"),
-        ]])
+        ])
+    if e["category"] in LINK_CATEGORIES:
+        for url, label in _links(e)[:2]:
+            rows.append([InlineKeyboardButton(_button_label("🔗 Open:", label, "job page"), url=url)])
+    if e.get("gmail_url"):  # always available: opens this exact mail in Gmail
+        rows.append([InlineKeyboardButton("📧 Open in Gmail", url=e["gmail_url"])])
+    markup = InlineKeyboardMarkup(rows) if rows else None
     # Plain text on purpose: email content must not be interpreted as Telegram markup.
     await bot.send_message(chat_id, "\n".join(lines)[:4000], reply_markup=markup)
 

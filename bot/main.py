@@ -1,10 +1,9 @@
 import logging
-import os
 import shutil
 
 from telegram.ext import ApplicationBuilder, CommandHandler
 
-from bot.config import CLAUDE_BIN, OWNER_TELEGRAM_ID, TELEGRAM_BOT_TOKEN
+from bot.config import CLAUDE_BIN, LLM_PROVIDER, OWNER_TELEGRAM_ID, TELEGRAM_BOT_TOKEN
 from bot.database import init_db
 from bot.handlers.application import (
     add_conversation, delete_application, list_applications, update_conversation,
@@ -35,10 +34,10 @@ async def on_error(update, context) -> None:
 
 async def post_init(application) -> None:
     await init_db()
-    if OWNER_TELEGRAM_ID and os.path.exists("/.dockerenv") and not shutil.which(CLAUDE_BIN):
+    if OWNER_TELEGRAM_ID and LLM_PROVIDER == "claude" and not shutil.which(CLAUDE_BIN):
         logger.warning(
-            "Email monitoring is enabled but `%s` is not available in this container; "
-            "checks will fail. Run the bot on the host instead.", CLAUDE_BIN,
+            "LLM_PROVIDER=claude but `%s` is not on PATH; email checks will fail. "
+            "Install it or set OPENAI_API_KEY to use OpenAI.", CLAUDE_BIN,
         )
     scheduler = build_scheduler(application.bot)
     scheduler.start()

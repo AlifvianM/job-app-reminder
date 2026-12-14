@@ -1,0 +1,281 @@
+[
+ {
+  "id": "r1",
+  "from": "Kelvin Joya <recruiting+450350966-46e9f3d3@applytojob.com>",
+  "subject": "Thank You for Applying to WRS Health",
+  "body": "Thank you for applying for the AI Engineer position at WRS Health. After careful review we have decided not to move forward with your application as we are looking for candidates with more directly related experience. We wish you the best in your job search.",
+  "calendar_invite": false,
+  "expect": "rejection",
+  "source": "real"
+ },
+ {
+  "id": "r2",
+  "from": "LinkedIn Jobs <jobs-noreply@linkedin.com>",
+  "subject": "Aplikasi Anda dilihat oleh Novo AI",
+  "body": "Novo AI telah melihat aplikasi Anda. Lihat status aplikasi Anda di LinkedIn.",
+  "calendar_invite": false,
+  "expect": "status_update",
+  "source": "real"
+ },
+ {
+  "id": "r3",
+  "from": "VentureSEA Recruitment <admin@venturesea.co>",
+  "subject": "Your take-home assignment for Data Scientist (Machine Learning) at VentureSEA",
+  "body": "Hi, thanks for your interest in the Data Scientist (Machine Learning) role at VentureSEA. Please complete the attached 48-hour take-home assignment on air-handling-unit fault detection. Deadline: Tuesday 8 Dec 2026, 20:55 Asia/Jakarta.",
+  "calendar_invite": false,
+  "expect": "assessment",
+  "source": "real"
+ },
+ {
+  "id": "r4",
+  "from": "Pemberitahuan Pekerjaan LinkedIn <jobalerts-noreply@linkedin.com>",
+  "subject": "PT. Indosat Tbk sedang membuka lowongan Full-Stack AI Product Engineer.",
+  "body": "PT. Indosat Tbk sedang merekrut untuk posisi Full-Stack AI Product Engineer berdasarkan minat Anda. Lihat lowongan.",
+  "calendar_invite": false,
+  "expect": "job_alert",
+  "source": "real"
+ },
+ {
+  "id": "r5",
+  "from": "Pemberitahuan Pekerjaan LinkedIn <jobalerts-noreply@linkedin.com>",
+  "subject": "Anda mungkin cocok untuk peran Aureus Automation Pte Ltd Senior AI Engineer",
+  "body": "Anda mungkin cocok untuk posisi Senior AI Engineer di Aureus Automation Pte Ltd. Lihat pekerjaan.",
+  "calendar_invite": false,
+  "expect": "job_alert",
+  "source": "real"
+ },
+ {
+  "id": "r6",
+  "from": "Pemberitahuan Pekerjaan LinkedIn <jobalerts-noreply@linkedin.com>",
+  "subject": "EYDS - AI Engineer (Senior) di EY",
+  "body": "EY sedang merekrut untuk posisi AI Engineer (Senior) berdasarkan preferensi pemberitahuan pekerjaan Anda.",
+  "calendar_invite": false,
+  "expect": "job_alert",
+  "source": "real"
+ },
+ {
+  "id": "n1",
+  "from": "BCA Kartu Kredit <info@bca.co.id>",
+  "subject": "Pembatalan Kartu Kredit Anda",
+  "body": "Permohonan pembatalan kartu kredit Anda dengan nomor aplikasi 8841 telah kami proses. Kartu kredit Anda telah dibatalkan. Terima kasih.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n2",
+  "from": "Mandiri <cs@bankmandiri.co.id>",
+  "subject": "Your credit card cancellation request",
+  "body": "Your request to cancel your credit card application has been received and processed. The card is now cancelled. No further action is needed.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n3",
+  "from": "Boss Name <boss@mycompany.com>",
+  "subject": "Invitation: Weekly Sync @ Weekly on Monday 10am - 10:30am",
+  "body": "You have been invited to the following event. Weekly Sync. When: Weekly on Monday 10:00-10:30. Joining info: Join with Google Meet. Invitation from Google Calendar.",
+  "calendar_invite": true,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n4",
+  "from": "Team Lead <lead@mycompany.com>",
+  "subject": "Invitation: Team Standup @ Daily 9:30am",
+  "body": "Daily standup for the engineering team. Join with Google Meet. Invitation from Google Calendar. Yes / No / Maybe.",
+  "calendar_invite": true,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n5",
+  "from": "Zoom <no-reply@zoom.us>",
+  "subject": "Reminder: Weekly meeting starts in 30 minutes",
+  "body": "Your meeting Weekly Product Review starts soon. Join Zoom Meeting. Meeting ID 123 456 789.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n6",
+  "from": "BCA <noreply@bca.co.id>",
+  "subject": "Kode OTP transaksi Anda",
+  "body": "Kode OTP Anda adalah 482913. Jangan berikan kode ini kepada siapa pun.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n7",
+  "from": "Tokopedia <no-reply@tokopedia.com>",
+  "subject": "Pesanan Anda telah dikirim",
+  "body": "Pesanan INV/2026/123 telah dikirim. Lacak paket Anda dengan nomor resi.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n8",
+  "from": "Grab <no-reply@grab.com>",
+  "subject": "Your Grab E-Receipt",
+  "body": "Thanks for riding with Grab. Total: Rp 32.000. Payment: GoPay.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n9",
+  "from": "Medium Daily Digest <noreply@medium.com>",
+  "subject": "Top stories for you: how to ace your next interview",
+  "body": "Stories picked for you today: 10 tips to ace your interview, why remote work is changing, and more.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n10",
+  "from": "GitHub <notifications@github.com>",
+  "subject": "[hermes] Pull request #12 merged",
+  "body": "Your pull request was merged into main. View it on GitHub.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n11",
+  "from": "Shopee <promo@shopee.co.id>",
+  "subject": "Flash sale! Diskon hingga 90% hanya hari ini",
+  "body": "Jangan lewatkan penawaran spesial. Tawaran berakhir malam ini. Belanja sekarang.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n12",
+  "from": "Allianz <info@allianz.co.id>",
+  "subject": "Your insurance application has been approved",
+  "body": "Your insurance application number 7731 has been approved. Your policy documents are attached.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n13",
+  "from": "Mom <mom@gmail.com>",
+  "subject": "Interview dinner on Sunday?",
+  "body": "Hi dear, are you free for dinner on Sunday? Your aunt wants to hear about everything. Call me.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "n14",
+  "from": "Kampus <akademik@univ.ac.id>",
+  "subject": "Undangan Seminar Karier",
+  "body": "Undangan menghadiri seminar karier universitas pada Sabtu 12 Des. Terbuka untuk umum.",
+  "calendar_invite": true,
+  "expect": null,
+  "source": "synthetic-negative"
+ },
+ {
+  "id": "p1",
+  "from": "Sarah Lee <sarah.lee@globex.com>",
+  "subject": "Interview invitation - Backend Developer",
+  "body": "Hi, thank you for applying to the Backend Developer role at Globex. We would like to invite you to a 45-minute interview on Thursday 18 Dec at 14:00 WIB. Please confirm your availability.",
+  "calendar_invite": false,
+  "expect": "interview_invite",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "p2",
+  "from": "HR Acme <hr@acme.co.id>",
+  "subject": "Surat Penawaran Kerja - Software Engineer",
+  "body": "Selamat! Kami dengan senang hati menawarkan posisi Software Engineer di Acme. Surat penawaran terlampir. Mohon konfirmasi sebelum 20 Des.",
+  "calendar_invite": false,
+  "expect": "offer",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "p3",
+  "from": "Workday <noreply@myworkday.com>",
+  "subject": "We received your application for Data Engineer",
+  "body": "Thank you for applying to the Data Engineer position at Initech. We have received your application and will be in touch.",
+  "calendar_invite": false,
+  "expect": "acknowledgement",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "p4",
+  "from": "Dina Rahma <dina@talentpartners.id>",
+  "subject": "Peluang Machine Learning Engineer di perusahaan fintech",
+  "body": "Halo, saya Dina dari Talent Partners. Saya melihat profil Anda dan ingin menawarkan posisi Machine Learning Engineer di klien fintech kami. Apakah Anda tertarik berdiskusi?",
+  "calendar_invite": false,
+  "expect": "recruiter_outreach",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "p5",
+  "from": "Recruiting <jobs@hooli.com>",
+  "subject": "Action needed: documents for your application",
+  "body": "To move forward with your Product Analyst application, please send your latest CV and expected salary by Friday.",
+  "calendar_invite": false,
+  "expect": "info_request",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "p6",
+  "from": "Google Calendar <calendar-notification@google.com>",
+  "subject": "Invitation: Interview - Backend Developer @ Thu 18 Dec 2pm",
+  "body": "Technical interview for the Backend Developer position with Globex engineering. Join with Google Meet. Invitation from Google Calendar.",
+  "calendar_invite": true,
+  "expect": "interview_invite",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "p7",
+  "from": "Greenhouse <no-reply@greenhouse.io>",
+  "subject": "Update on your application to Umbrella Corp",
+  "body": "Thank you for your interest in the Site Reliability Engineer role. Unfortunately we have decided to move forward with other candidates.",
+  "calendar_invite": false,
+  "expect": "rejection",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "p8",
+  "from": "LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>",
+  "subject": "8 new jobs for 'machine learning engineer' in Jakarta",
+  "body": "New jobs matching your alert: ML Engineer at Tokopedia, Data Scientist at Gojek, AI Engineer at Traveloka.",
+  "calendar_invite": false,
+  "expect": "job_alert",
+  "source": "synthetic-positive"
+ },
+ {
+  "id": "r7",
+  "from": "LinkedIn <messages-noreply@linkedin.com>",
+  "subject": "Technical Lead: BJAK dan Korim Engineering Technology sedang membuka lowongan",
+  "body": "Technical Lead: BJAK dan Korim Engineering Technology sedang membuka lowongan. Wawasan karier tentang tren dan lowongan pekerjaan untuk peran Technical Lead. Lihat lowongan.",
+  "calendar_invite": false,
+  "expect": "job_alert",
+  "source": "real"
+ },
+ {
+  "id": "n15",
+  "from": "Kartu Kredit BCA <kartukreditbca@bca.co.id>",
+  "subject": "Informasi Permohonan Kartu Kredit BCA",
+  "body": "Yth. Bapak/Ibu, terima kasih atas permohonan Kartu Kredit BCA Anda. Setelah kami tinjau, permohonan Anda belum dapat kami setujui. Your credit card application has been rejected. PT Bank Central Asia Tbk.",
+  "calendar_invite": false,
+  "expect": null,
+  "source": "real-false-alarm"
+ },
+ {
+  "id": "n16",
+  "from": "Ermanu Azizul Hakim <ermanuazizulhakim3@gmail.com>",
+  "subject": "Undangan diperbarui: TT/Zuno - Min 2026-12-13 15.30 - 16.30 (WIB) (alifvianm@gmail.com)",
+  "body": "Undangan diperbarui. TT/Zuno. Waktu: Minggu 13 Desember 2026, 15.30 - 16.30 (WIB). Bergabung dengan Google Meet. Undangan dari Google Kalender.",
+  "calendar_invite": true,
+  "expect": null,
+  "source": "real-false-alarm"
+ }
+]
